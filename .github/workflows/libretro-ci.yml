@@ -34,7 +34,7 @@ jobs:
             artifact: supermodel-linux-x86_64
             format: 'ELF 64-bit.*x86-64'
           - name: macOS ARM64
-            runner: macos-15
+            runner: macos-26
             shell: bash
             platform: osx
             target: supermodel_libretro.dylib
