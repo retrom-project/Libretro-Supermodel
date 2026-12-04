@@ -34,9 +34,12 @@ jobs:
             artifact: supermodel-linux-x86_64
             format: 'ELF 64-bit.*x86-64'
           - name: macOS ARM64
-            runner: macos-15
+            # Apple's SDK builds arm64 on Intel; this job inspects the dylib
+            # without executing it, so ARM64 host capacity is unnecessary.
+            runner: macos-15-intel
             shell: bash
             platform: osx
+            macos_arch: arm64
             target: supermodel_libretro.dylib
             artifact: supermodel-macos-arm64
             format: 'Mach-O 64-bit.*arm64'
@@ -44,6 +47,7 @@ jobs:
             runner: macos-15-intel
             shell: bash
             platform: osx
+            macos_arch: x86_64
             target: supermodel_libretro.dylib
             artifact: supermodel-macos-x86_64
             format: 'Mach-O 64-bit.*x86_64'
@@ -81,12 +85,31 @@ jobs:
             mingw-w64-x86_64-gcc
             mingw-w64-x86_64-zlib
 
+      - name: Run Libretro input regression
+        if: runner.os == 'Linux'
+        run: bash .github/rpg-runtime/test-libretro-input.sh
+
       - name: Build Libretro core
         env:
           BUILD_PLATFORM: ${{ matrix.platform }}
+          BUILD_MACOS_ARCH: ${{ matrix.macos_arch }}
         run: |
-          make platform="$BUILD_PLATFORM" clean
-          make platform="$BUILD_PLATFORM" -j2
+          build_args=("platform=$BUILD_PLATFORM")
+          if [[ "$BUILD_PLATFORM" == osx ]]; then
+            build_args+=("NATIVE_ARCH=$BUILD_MACOS_ARCH" "CC=clang" "CXX=clang++")
+          fi
+          make "${build_args[@]}" clean
+          make "${build_args[@]}" -j2
+
+      - name: Assert macOS target architecture
+        if: runner.os == 'macOS'
+        env:
+          CORE_TARGET: ${{ matrix.target }}
+          EXPECTED_ARCH: ${{ matrix.macos_arch }}
+        run: |
+          actual_arch=$(lipo -archs "$CORE_TARGET")
+          echo "Expected architecture: $EXPECTED_ARCH; actual: $actual_arch"
+          test "$actual_arch" = "$EXPECTED_ARCH"
 
       - name: Validate core format, API, and dependencies
         env:
