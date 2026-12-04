@@ -81,6 +81,10 @@ jobs:
             mingw-w64-x86_64-gcc
             mingw-w64-x86_64-zlib
 
+      - name: Run Libretro input regression
+        if: runner.os == 'Linux'
+        run: bash .github/rpg-runtime/test-libretro-input.sh
+
       - name: Build Libretro core
         env:
           BUILD_PLATFORM: ${{ matrix.platform }}

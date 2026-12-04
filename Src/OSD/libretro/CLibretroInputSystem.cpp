@@ -204,9 +204,8 @@ bool CLibretroInputSystem::Poll()
                                                  RETRO_DEVICE_INDEX_ANALOG_RIGHT,
                                                  RETRO_DEVICE_ID_ANALOG_Y);
 
-        // Triggers as analog axes (0..32767). Frontends with only digital L2/R2 report 0 or
-        // 32767 here, so this is safe either way. L2 -> ZAXIS, R2 -> RZAXIS, matching how
-        // Supermodel names trigger axes elsewhere.
+        // Preserve analog trigger travel when the frontend supplies it.
+        // L2 -> ZAXIS, R2 -> RZAXIS, matching Supermodel's pedal mappings.
         m_joyAxes[joy][AXIS_Z]  = input_state_cb(joy, RETRO_DEVICE_ANALOG,
                                                  RETRO_DEVICE_INDEX_ANALOG_BUTTON,
                                                  RETRO_DEVICE_ID_JOYPAD_L2);
@@ -249,6 +248,14 @@ bool CLibretroInputSystem::Poll()
         m_joyButtons[joy][5] = input_state_cb(joy, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R);
         m_joyButtons[joy][6] = input_state_cb(joy, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L2);
         m_joyButtons[joy][7] = input_state_cb(joy, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R2);
+
+        // EmulatorJS sends L2/R2 through simulate_input but its analog-button
+        // channel stays zero. Digital-only frontends still need a full pedal
+        // press; do not replace partial travel from analog-capable frontends.
+        if (m_joyAxes[joy][AXIS_Z] == 0 && m_joyButtons[joy][6])
+            m_joyAxes[joy][AXIS_Z] = 32767;
+        if (m_joyAxes[joy][AXIS_RZ] == 0 && m_joyButtons[joy][7])
+            m_joyAxes[joy][AXIS_RZ] = 32767;
 
         // Coin/Start buttons (8-9)
         // Button 8: START button -> maps to InputStart1/InputStart2
