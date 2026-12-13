@@ -20,6 +20,24 @@ git -C /work/retroarch fetch -q --depth 1 origin 6dd4353937ef48b6ec0bfbdbb15d1c5
 git -C /work/retroarch checkout -q --detach FETCH_HEAD
 install -m 0644 /work/retroarch/COPYING /output/retroarch-COPYING
 
+python3 - /work/retroarch/Makefile.emulatorjs <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+source = path.read_text()
+old = 'LDFLAGS += -s ASYNCIFY=1 -s ASYNCIFY_STACK_SIZE=8192\n'
+if source.count(old) != 1:
+    raise SystemExit("pinned RetroArch Asyncify build setting changed")
+# The shared JS FS read can suspend while fd_read is on the Wasm stack during
+# retro_load_game -> GameLoader -> minizip -> zlib inflate -> fread.
+path.write_text(source.replace(
+    old,
+    'LDFLAGS += -s ASYNCIFY=1 -s ASYNCIFY_STACK_SIZE=65536 -s ASYNCIFY_IMPORTS=wasi_snapshot_preview1.fd_read\n',
+    1,
+))
+PY
+
 emmake make -C /work/core platform=emscripten -j4
 install -m 0644 /work/core/supermodel_libretro_emscripten.a /work/retroarch/libretro_emscripten.a
 
