@@ -13,6 +13,7 @@
     }
   ],
   "adapterAbi": "emulatorjs-state-v1",
+  "releaseTagPattern": "^retrom-core-g84bc106b45b2-r[1-9][0-9]*(-rc\\.[1-9][0-9]*)?$",
   "releaseAssets": [
     "supermodel-wasm.data",
     "LICENSE",

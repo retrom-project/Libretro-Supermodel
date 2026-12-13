@@ -1,0 +1,87 @@
+name: Retrom Core Quality and Release
+on:
+  pull_request:
+    branches: [retrom/g84bc106b45b2]
+  push:
+    tags: ['retrom-core-g84bc106b45b2-r*']
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install archive tool
+        run: sudo apt-get update && sudo apt-get install -y p7zip-full
+      - name: Run Libretro input regression
+        run: bash .github/rpg-runtime/test-libretro-input.sh
+      - name: Run Asyncify packaging tests
+        run: python3 .github/rpg-runtime/test-expose-content-io-asyncify.py
+      - name: Verify immutable release identity
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          remote_tag_ref="refs/retrom-release/$RELEASE_TAG"
+          git fetch origin "refs/tags/$RELEASE_TAG:$remote_tag_ref"
+          test "$(git cat-file -t "$remote_tag_ref")" = tag
+          test "$(git rev-list -n 1 "$remote_tag_ref")" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git fetch --no-tags origin '+refs/heads/retrom/g84bc106b45b2:refs/remotes/origin/retrom/g84bc106b45b2'
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/retrom/g84bc106b45b2
+      - name: Build and verify Web core candidate
+        run: |
+          set -euo pipefail
+          git switch -c build/ci
+          mkdir "$RUNNER_TEMP/core-candidate"
+          bash .github/rpg-runtime/build-candidate.sh "$RUNNER_TEMP/core-candidate"
+          python3 .github/rpg-runtime/build-release.py --verify-only --candidate "$RUNNER_TEMP/core-candidate"
+      - name: Package immutable release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          python3 .github/rpg-runtime/build-release.py \
+            --candidate "$RUNNER_TEMP/core-candidate" \
+            --output "$RUNNER_TEMP/core-release" \
+            --tag "$RELEASE_TAG"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: core-candidate
+          path: ${{ runner.temp }}/core-candidate
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          name: core-release
+          path: ${{ runner.temp }}/core-release
+          if-no-files-found: error
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: candidate
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: core-release
+          path: release
+      - name: Publish immutable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          flags=()
+          if [[ "$RELEASE_TAG" == *-rc.* ]]; then flags+=(--prerelease); fi
+          gh release create "$RELEASE_TAG" release/* --verify-tag --title "$RELEASE_TAG" --generate-notes "${flags[@]}"
